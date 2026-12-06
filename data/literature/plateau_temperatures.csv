@@ -1,0 +1,11 @@
+study,doi,bee,hornet,condition,sensor,n,T_max_mean,T_max_sd,T_max_min,T_max_max,T_final_mean,T_final_sd,n_bees_mean,n_bees_sd,n_bees_min,n_bees_max,ball_diameter_cm,source_location
+Ono et al. 1987,10.1007/BF01952231,Apis cerana japonica,Vespa simillima xanthoptera,field ball at hive entrance,micro-thermistor inside ball,20,46.1,,45.2,47.0,,,250,,180,300,,text p.1031-1032 and Fig.1C caption
+Ono et al. 1987,10.1007/BF01952231,Apis mellifera,Vespa simillima xanthoptera,field ball at hive entrance,micro-thermistor inside ball,,42.8,,,,,,,,,,,text p.1032
+Sugahara et al. 2012,10.2108/zsj.29.30,Apis cerana japonica,Vespa mandarinia,tethered hornet at open nest,probe at hornet,15,45.9,0.9,,,44.4,0.8,,,,,6.0,Fig.1B table; diameter in Discussion
+Sugahara et al. 2012,10.2108/zsj.29.30,Apis cerana japonica,Vespa analis,tethered hornet at open nest,probe at hornet,4,46.1,0.4,,,44.7,0.4,,,,,,Fig.1B table
+Sugahara et al. 2012,10.2108/zsj.29.30,Apis cerana japonica,Vespa simillima,tethered hornet at open nest,probe at hornet,4,45.9,0.4,,,44.1,0.4,,,,,4.5,Fig.1B table; diameter in Discussion
+Sugahara et al. 2012,10.2108/zsj.29.30,Apis cerana japonica,Vespa crabro,tethered hornet at open nest,probe at hornet,5,46.1,0.7,,,44.3,0.4,,,,,,Fig.1B table
+Abrol 2006,,Apis cerana,Vespa velutina / V. magnifica,field ball at hive entrance,inside ball,22,45.19,0.51,45.0,46.8,,,175.67,37.35,86,240,,J. Apic. Sci. 50(2):39-46 Results; r(T;N)=0.22 ns
+Hosono et al. 2017,10.1111/ens.12248,Apis mellifera,Vespa simillima xanthoptera,tethered hornet at hive entrance,sensor on side of hornet thorax,4,44.0,0.96,,,,,,,,,,Results; thorax 45.8 +- 2.32
+Hosono et al. 2017,10.1111/ens.12248,Apis mellifera,Vespa simillima xanthoptera,ball broken by force at hornet peak,sensor on side of hornet thorax,4,44.5,0.6,,,,,,,,,,Results; thorax 46.4 +- 2.0
+Arca et al. 2014,10.1016/j.beproc.2014.05.002,Apis mellifera,Vespa velutina,tethered hornet inside hive,probe on hornet thorax,55,44.0,0.9,42.8,44.4,,,,,,,,Results and Table 1 (min/max are colony means of 7 colonies)
