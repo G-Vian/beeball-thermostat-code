@@ -305,13 +305,13 @@ def figS1():
     C = pd.read_csv(RES / "series_convergence.csv")
     fig, ax = plt.subplots(figsize=(W1, 2.4))
     ax.loglog(C.N, C.theta_form_err, "o-", color=TEAL, ms=3, lw=1, label=r"$\theta$ formulation")
-    ax.loglog(C.N, C.T_form_err, "s-", color=TERRA, ms=3, lw=1, label=r"$T$ formulation (notebook)")
+    ax.loglog(C.N, C.T_form_err, "s-", color=TERRA, ms=3, lw=1, label=r"$T$ formulation (absolute temperature)")
     N = np.array([5, 2000.0])
     ax.loglog(N, 150 / N, color=GREY, lw=0.6, ls=(0, (2, 2)))
-    ax.text(300, 0.75, r"$\propto N^{-1}$", color=GREY, fontsize=7)
+    ax.text(300, 0.75, r"$\propto M^{-1}$", color=GREY, fontsize=7)
     ax.loglog(N, 30 / N ** 3, color=GREY, lw=0.6, ls=(0, (2, 2)))
-    ax.text(14, 2e-5, r"$\propto N^{-3}$", color=GREY, fontsize=7)
-    ax.set_xlabel("number of modes $N$")
+    ax.text(14, 2e-5, r"$\propto M^{-3}$", color=GREY, fontsize=7)
+    ax.set_xlabel("number of modes $M$")
     ax.set_ylabel("error at the centre (K)")
     ax.legend(fontsize=6.5, frameon=False, loc="lower left")
     save(fig, "figS1_series_convergence.png")
@@ -360,7 +360,147 @@ def figS3():
     save(fig, "figS3_joint_fit.png")
 
 
+# =========================================================================================
+# Methods: figS4_regulation_schemes.png
+# 1. Four regulation schemes of the conducting ball (finite volumes, 40 shells) fitted to the centre temperature of
+#    Hosono et al. 2017 Fig. 2A (scripts/25_regulation_schemes.py): every bee a local thermostat; every bee following the
+#    centre; two zones (outer bees aim lower); only the core (r < b/2) heats.
+# 2. Panel a: record and fitted centre temperature. Panels b, c: temperature and heat per bee against radius, 15 min
+#    after the start of the record. Dotted line in b, c: the edge of the core, b/2.
+SCHEMES = [("local", "every bee a local thermostat", TEAL, "-"), ("central", "every bee follows the centre", AMBER, (0, (4, 2))),
+           ("twozone", "two zones, outer bees aim lower", PLUM, (0, (1, 1.2))), ("core", "only the core heats", TERRA, "-")]
+
+
+def figS4():
+    Cc = pd.read_csv(RES / "regulation_schemes_curves.csv")
+    Pr = pd.read_csv(RES / "regulation_schemes_profiles.csv")
+    ds = "Hosono2017_2A"
+    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.4), gridspec_kw=dict(wspace=0.42))
+    data_pts(axs[0], data.hosono("A", "ball"), color=GREY, label="record (centre)", every=2)
+    for sc, lab, col, ls in SCHEMES:
+        c = Cc[(Cc.dataset == ds) & (Cc.scheme == sc)]
+        axs[0].plot(c.t_s / 60, c.T_centre_C, color=col, lw=1, ls=ls, label=lab)
+        q = Pr[(Pr.dataset == ds) & (Pr.scheme == sc)]
+        axs[1].plot(q.r_mm, q.T_C, color=col, lw=1.1, ls=ls)
+        axs[2].plot(q.r_mm, q.P_bee_mW, color=col, lw=1.1, ls=ls)
+    axs[0].set_xlim(0, 33); axs[0].set_ylim(18, 48)
+    axs[0].set_xlabel("time (min)"); axs[0].set_ylabel(r"centre temperature ($^\circ$C)")
+    for ax in axs[1:]:
+        ax.axvline(15, color=GREY, lw=0.6, ls=(0, (1, 2)))
+        ax.set_xlabel("distance from the centre (mm)"); ax.set_xlim(0, 30)
+    axs[1].set_ylabel(r"temperature at 15 min ($^\circ$C)")
+    axs[2].set_ylabel("heat per bee at 15 min (mW)")
+    axs[0].legend(fontsize=5.8, frameon=False, loc="lower right")
+    for ax, l in zip(axs, "abc"):
+        letter(ax, l)
+    save(fig, "figS4_regulation_schemes.png")
+
+
+# Methods: figS5_holdout_prediction.png
+# 1. Each well-mixed model (scripts/22_model_checks.py) is fitted only to the record before the cut (20 min, grey line)
+#    and then predicts the rest of the fitting window, which it has not seen (shaded).
+# 2. Panels a, b: records (circles) and predictions: fixed output with kappa free, thermostat with a fixed set point,
+#    and the drifting thermostat (saturated for Hosono, linear for Ono; for Ono the two coincide).
+# 3. Panel c: root-mean-square error on the held-out points against the cut time, for the drifting thermostat
+#    (best of saturated and linear) and for the thermostat with a fixed set point.
+def figS5():
+    Hc = pd.read_csv(RES / "holdout_curves.csv")
+    H = pd.read_csv(RES / "holdout_prediction.csv")
+    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.4), gridspec_kw=dict(wspace=0.42))
+    recs = [("Hosono2017_2A", data.hosono("A", "ball"), "M2_saturated_drift", r"$\it{A.\ mellifera}$ (Hosono)"),
+            ("Ono1987", data.ono("ball"), "M3_linear_drift_closed_form", r"$\it{A.\ cerana}$ (Ono)")]
+    for ax, (ds, d, drift, title) in zip(axs[:2], recs):
+        c0 = Hc[(Hc.dataset == ds)]
+        tmax = c0.t_s.max() / 60
+        ax.axvspan(20, tmax, color=SAND, alpha=0.35, lw=0)
+        ax.axvline(20, color=GREY, lw=0.6)
+        dd = d[d.t_min <= tmax + 1e-9]
+        data_pts(ax, dd, color=GREY, label="record", every=1 if ds == "Ono1987" else 2)
+        for mdl, lab, col, ls in [("M0_fixed_power_kappa_free", r"fixed output, $\kappa$ free", TERRA, (0, (1, 1.2))),
+                                  ("M1_saturated", "fixed set point", AMBER, (0, (4, 2))),
+                                  (drift, "drifting set point", TEAL, "-")]:
+            c = Hc[(Hc.dataset == ds) & (Hc.model == mdl)]
+            ax.plot(c.t_s / 60, c.T_C, color=col, ls=ls, lw=1.1, label=lab)
+        ax.set_xlim(0, tmax + 0.5); ax.set_ylim(18, 52)
+        ax.set_xlabel("time (min)"); ax.set_ylabel(r"temperature ($^\circ$C)")
+        ax.set_title(title, fontsize=8)
+        ax.text(20.4, 50.5, "predicted", fontsize=6.5, color=INK, va="top")
+        ax.text(19.6, 50.5, "fitted", fontsize=6.5, color=INK, va="top", ha="right")
+    axs[0].legend(fontsize=5.8, frameon=False, loc="lower right")
+    ax = axs[2]
+    for ds, mk, lab in [("Hosono2017_2A", "o", "Hosono"), ("Ono1987", "s", "Ono")]:
+        g = H[H.dataset == ds]
+        dr = g[g.model.isin(["M2_saturated_drift", "M3_linear_drift_closed_form"])].groupby("cut_min").rmse_test.min()
+        nd = g[g.model == "M1_saturated"].set_index("cut_min").rmse_test
+        ax.plot(dr.index, dr.values, marker=mk, color=TEAL, lw=1, ms=3.5, label=f"{lab}, drifting")
+        ax.plot(nd.index, nd.values, marker=mk, color=AMBER, lw=1, ls=(0, (4, 2)), ms=3.5, mfc="none", label=f"{lab}, fixed")
+    ax.set_xlabel("cut (min)"); ax.set_ylabel("prediction error, RMSE (K)")
+    ax.set_xticks([15, 20, 25]); ax.set_ylim(0, 6.0); ax.set_yticks([0, 1, 2, 3, 4])
+    ax.legend(fontsize=5.5, frameon=False, loc="upper left", ncol=2, columnspacing=0.8, handlelength=1.8)
+    for a, l in zip(axs, "abc"):
+        letter(a, l)
+    save(fig, "figS5_holdout_prediction.png")
+
+
+# 1. Two-mode heating rule (paper appendix 'A two-mode heating rule'; scripts/26_two_mode.py): every bee heats at a_H
+#    until the temperature where it sits reaches T_th, then switches for good to a_M.
+# 2. Panels a, b: records (circles), drifting thermostat of the main text, and the two versions of the rule
+#    (well mixed: the whole ball switches at once; local: each shell of the conducting sphere switches on its own).
+# 3. Panel c: local version, fraction of the bees (by volume) still in the high mode.
+# 4. Panel d: local version, temperature in the outer 4 mm at the end of each record (30 min), with the shells
+#    still in the high mode drawn thick; dashed lines mark T_s.
+def figS6():
+    F = pd.read_csv(RES / "two_mode_fits.csv")
+    C = pd.read_csv(RES / "two_mode_curves.csv")
+    I = pd.read_csv(RES / "two_mode_inside.csv")
+    PR = pd.read_csv(RES / "two_mode_profiles.csv")
+    BC = pd.read_csv(RES / "ball_fit_curves.csv")
+    fig, axs = plt.subplots(2, 2, figsize=(W2, 4.6), gridspec_kw=dict(wspace=0.32, hspace=0.55))
+    recs = [("Hosono2017_2A", data.hosono("A", "ball"), "M2_saturated_drift", r"$\it{A.\ mellifera}$ (Hosono)", "o"),
+            ("Ono1987", data.ono("ball"), "M3_linear_drift_closed_form", r"$\it{A.\ cerana}$ (Ono)", "s")]
+    for ax, (ds, d, drift, title, _) in zip(axs[0], recs):
+        cw = C[(C.dataset == ds) & (C.version == "W")]
+        tmax = cw.t_s.max() / 60
+        dd = d[d.t_min <= tmax + 1e-9]
+        data_pts(ax, dd, color=GREY, label="record", every=1 if ds == "Ono1987" else 2)
+        b = BC[(BC.dataset == ds) & (BC.model == drift) & (BC.t_s <= cw.t_s.max())]
+        ax.plot(b.t_s / 60, b.T_C, color=TEAL, lw=1.1, label="drifting thermostat")
+        for v, col, ls, lab in [("W", TERRA, (0, (4, 2)), "two modes, well mixed"), ("L", PLUM, (0, (1, 1.2)), "two modes, local")]:
+            c = C[(C.dataset == ds) & (C.version == v)]
+            ax.plot(c.t_s / 60, c.T_C, color=col, ls=ls, lw=1.2, label=lab)
+        ax.set_xlim(0, tmax + 0.5)
+        ax.set_xlabel("time (min)"); ax.set_ylabel(r"temperature ($^\circ$C)")
+        ax.set_title(title, fontsize=8)
+    axs[0, 0].legend(fontsize=6, loc="lower right")
+    ax = axs[1, 0]
+    for ds, d, drift, title, mk in recs:
+        g = I[I.dataset == ds]
+        ax.plot(g.t_s / 60, 100 * g.frac_high, color=PLUM, lw=1.2, ls="-" if ds.startswith("Hosono") else (0, (4, 2)),
+                label=title)
+    ax.set_ylim(0, 105); ax.set_xlabel("time (min)"); ax.set_ylabel("bees in the high mode (%)")
+    ax.legend(fontsize=6, loc="upper right")
+    ax.set_title("local version", fontsize=8)
+    ax = axs[1, 1]
+    for ds, d, drift, title, mk in recs:
+        pr = PR[(PR.dataset == ds) & (PR.t_min == 30)]
+        bmm = F[(F.dataset == ds) & (F.version == "W")].r_front_end_mm.iloc[0]   # = ball radius b in mm (W rows)
+        depth = bmm - pr.r_mm
+        ls = "-" if ds.startswith("Hosono") else (0, (4, 2))
+        Ts = F[(F.dataset == ds) & (F.version == "L")].x_Ts.iloc[0]
+        ax.plot(depth, pr.T_C, color=INK, lw=1.0, ls=ls, label=title)
+        hi = pr[pr["mode"] == "high"]
+        ax.plot(bmm - hi.r_mm, hi.T_C, color=PLUM, lw=4, alpha=0.45, solid_capstyle="butt")
+        ax.axhline(Ts, color=GREY, lw=0.6, ls=(0, (2, 2)))
+    ax.set_xlim(4, 0)
+    ax.set_xlabel("depth below the surface (mm)"); ax.set_ylabel(r"temperature ($^\circ$C)")
+    ax.set_title("local version, 30 min (thick: high mode)", fontsize=8)
+    ax.legend(fontsize=6, loc="lower left")
+    for a, l in zip(axs.flat, "abcd"):
+        letter(a, l)
+    save(fig, "figS6_two_mode.png")
+
+
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["fig1", "fig2", "fig3", "fig4", "figS1", "figS2", "figS3"]
+    which = sys.argv[1:] or ["fig1", "fig2", "fig3", "fig4", "figS1", "figS2", "figS3", "figS4", "figS5", "figS6"]
     for w in which:
         globals()[w]()

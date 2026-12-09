@@ -71,4 +71,46 @@ table(pd.read_csv(RES / "series_convergence.csv"), "convergence", "Truncation er
 table(pd.read_csv(RES / "digitisation_check.csv"), "digitisation", "Automatic versus manual digitisation (Hosono Fig.~2A).")
 num = json.loads((RES / "thermostat_numbers.json").read_text())
 table(pd.DataFrame(num["counterfactual"]), "modelfree", "Model-free heating rates, powers and hold powers.")
+
+# --- formatted tables for the electronic supplementary material (scripts/22_model_checks.py)
+NAMES = {"M0_fixed_power_kappa_free": r"Fixed output, $\kappa$ free", "M1_saturated": "Thermostat, fixed set point",
+         "M2_saturated_drift": "Saturated thermostat, drifting set point",
+         "M3_linear_drift_closed_form": "Linear thermostat, drifting set point",
+         "S2_sphere_linear_drift_series": "Local thermostat in the conducting sphere"}
+DSN = {"Hosono2017_2A": r"\emph{A.~mellifera} (Hosono \emph{et al.}, Fig.~2A)", "Ono1987": r"\emph{A.~cerana} (Ono \emph{et al.}, Fig.~2)"}
+AC = pd.read_csv(RES / "aic_autocorrelation.csv")
+L = [r"\begin{tabular}{@{}lrrrrr@{}}\toprule",
+     r"Model & RMSE (K) & lag-1 autocorrelation & AIC ($n$ points) & AIC ($n_{\text{eff}}$ points) & $n$ / $n_{\text{eff}}$\\\midrule"]
+for ds, g in AC.groupby("dataset", sort=False):
+    L.append(rf"\multicolumn{{6}}{{@{{}}l}}{{{DSN[ds]}}}\\")
+    for _, r in g.iterrows():
+        L.append(f"{NAMES[r.model]} & {r.rmse:.2f} & {r.rho1:.2f} & ${r.aic:.1f}$ & ${r.aic_eff:.1f}$ & {int(r.n)} / {r.n_eff:.0f}\\\\")
+L += [r"\bottomrule", r"\end{tabular}"]
+(OUT / "esm_autocorrelation.tex").write_text("\n".join(L) + "\n")
+CMP = pd.read_csv(RES / "aic_comparisons.csv")
+LAB = {"drift": "Drifting vs fixed set point", "ceiling": "Ceiling vs no ceiling", "fixed_power": "Thermostat vs fixed output",
+       "scheme_core_vs_local": "Core heats vs local thermostat", "scheme_twozone_vs_local": "Two zones vs local thermostat",
+       "scheme_central_vs_local": "Centre-following vs local thermostat"}
+L = [r"\begin{tabular}{@{}llrr@{}}\toprule", r"Comparison & Record & $\Delta$AIC ($n$) & $\Delta$AIC ($n_{\text{eff}}$)\\\midrule"]
+for _, r in CMP.iterrows():
+    rec = "Hosono" if r.dataset.startswith("Hosono") else "Ono"
+    L.append(f"{LAB[r.comparison]} & {rec} & ${r.dAIC:.1f}$ & ${r.dAIC_eff:.1f}$\\\\")
+L += [r"\bottomrule", r"\end{tabular}"]
+(OUT / "esm_aic_comparisons.tex").write_text("\n".join(L) + "\n")
+HO = pd.read_csv(RES / "holdout_prediction.csv")
+mods = ["M0_fixed_power_kappa_free", "M1_saturated", "M2_saturated_drift", "M3_linear_drift_closed_form"]
+SHORT = {"M0_fixed_power_kappa_free": r"\shortstack{fixed output\\($\kappa$ free)}", "M1_saturated": r"\shortstack{fixed\\set point}",
+         "M2_saturated_drift": r"\shortstack{saturated,\\drifting}", "M3_linear_drift_closed_form": r"\shortstack{linear,\\drifting}"}
+L = [r"\begin{tabular}{@{}lrr" + "r" * len(mods) + r"@{}}\toprule",
+     r"Record & cut (min) & held-out points & " + " & ".join(SHORT[x] for x in mods) + r"\\\midrule"]
+for ds, g in HO.groupby("dataset", sort=False):
+    rec = "Hosono" if ds.startswith("Hosono") else "Ono"
+    for cut, h in g.groupby("cut_min"):
+        cells = []
+        for x in mods:
+            r = h[h.model == x].iloc[0]
+            cells.append(f"{r.rmse_test:.2f} (${r.bias_test:+.2f}$)")
+        L.append(f"{rec} & {cut:.0f} & {int(h.n_test.iloc[0])} & " + " & ".join(cells) + r"\\")
+L += [r"\bottomrule", r"\end{tabular}"]
+(OUT / "esm_holdout.tex").write_text("\n".join(L) + "\n")
 print(sorted(p.name for p in OUT.glob("*.tex")))

@@ -9,6 +9,9 @@ analysis:
 	$(PY) $(S)/05_heat_transfer_coefficient.py
 	$(PY) $(S)/10_verify.py
 	$(PY) $(S)/20_fit_ball.py
+	$(PY) $(S)/25_regulation_schemes.py
+	$(PY) $(S)/22_model_checks.py
+	$(PY) $(S)/26_two_mode.py
 	$(PY) $(S)/30_fit_hornet.py
 	$(PY) $(S)/40_thermostat_section.py
 

@@ -198,6 +198,200 @@ for mdl, tag in [("free_burst", "free"), ("calibrated_burst", "cal")]:
     m(f"jTref{tag}", r.x_Tref0, "{:.1f}")
     m(f"jdelta{tag}", 60 * r.x_delta, "{:.2f}")
 
+# --- hornet: ranges quoted in the text, and the thorax temperature at the centre of the fitted burst
+BUR = H[(H.panel.isin(["A", "B"]) & (H.model == "burst")) | ((H.panel == "C") & (H.model == "burst_tau_from_early"))]
+m("energyHornetMin", BUR.burst_energy_K.min(), "{:.0f}")
+m("energyHornetMax", BUR.burst_energy_K.max(), "{:.0f}")
+m("pspecHornetMin", BUR.peak_specific_power_W_per_kg.min(), "{:.0f}")
+m("pspecHornetMax", BUR.peak_specific_power_W_per_kg.max(), "{:.0f}")
+TAUS = pd.concat([BUR.tau1_used, BUR.x_tau2.dropna()]) / 60
+m("tauHornetMin", TAUS.min(), "{:.1f}")
+m("tauHornetMax", TAUS.max(), "{:.1f}")
+for p in "AB":
+    r = BUR[BUR.panel == p].iloc[0]
+    th = data.hosono(p, "thorax")
+    m(f"TthoraxTp{p}", float(np.interp(r.tp_min, th.t_min, th.T_C)), "{:.0f}")
+# honeybee warm-up and flight per kg of bee (Esch 1960 per-bee values / bee mass), rounded to 10 W/kg
+for key, tag in [("Esch 1960, pre-flight warm-up (0.5 cal/min)", "pspecWarmEsch"),
+                 ("Esch 1960, heat in flight (0.69 cal/min)", "pspecFlightEsch")]:
+    m(tag, round(PHYSIOLOGY[key] / P.m_bee, -1), "{:.0f}")
+# literature: Kaefer, Kovac & Stabentheiner 2012, J. Insect Physiol. 58:679-689 (Vespula sp.)
+m("CTmaxActKafer", 44.9, "{:.1f}")   # activity CTmax, degC (abstract)
+m("CTmaxKafer", 45.3, "{:.1f}")      # respiratory CTmax, degC (abstract)
+m("boutKafer", 2.5, "{:.1f}")        # post-mortal heating bout: mean rise of thorax over abdomen, K (SD 0.7, n = 8)
+m("boutKaferMax", 3.6, "{:.1f}")     # maximum of that rise, K
+
+# --- section 3.2 and Limitations: drift over the plateau, droop, ceiling test, heating power vs radius
+F = pd.read_csv(RES / "ball_fits.csv").set_index(["dataset", "model"])
+m("dAICceilHos", F.loc[("Hosono2017_2A", "M3_linear_drift_closed_form"), "aic"]
+  - F.loc[("Hosono2017_2A", "M2_saturated_drift"), "aic"], "{:.0f}")
+for ds, mdl in [("Hosono2017_2A", "M2_saturated_drift"), ("Ono1987", "M3_linear_drift_closed_form")]:
+    r = F.loc[(ds, mdl)]
+    rec = data.hosono("A", "ball") if ds.startswith("Hosono") else data.ono("ball")
+    t_peak = float(rec.t_min[rec.T_C.idxmax()])
+    # fall of the set point from the maximum of the record to the end of the fitting window, K
+    m(f"driftTot{word(ds)}", 60 * r.x_delta * (r.t_end_min - t_peak), "{:.1f}")
+    # steady offset of a proportional thermostat below its set point, kappa (Tref - Tinf) / (mu + kappa), K
+    m(f"droop{word(ds)}", r.kappa * (r.x_Tref0 - r.T_inf) / (r.x_mu + r.kappa), "{:.1f}")
+CF = [r for r in N_["counterfactual"] if r["dataset"] == "Hosono2017_2A"][0]
+for b, tag in [(0.034, "PminHosRlo"), (0.020, "PminHosRhi")]:
+    kap = 3 * P.h / (b * P.rhoc)       # only the loss term of the minimum heating power depends on the radius
+    m(tag, 1e3 * P.c_tissue * P.m_bee * (CF["max_slope_K_per_min"] / 60 + kap * (CF["T_at_max_slope"] - CF["T_inf"])), "{:.0f}")
+
+# --- centre-to-surface drop in the steady ball: local thermostat (S2) and a fixed source with the same centre excess
+BL = pd.read_csv(RES / "boundary_layer.csv")
+for ds in ["Hosono2017_2A", "Ono1987"]:
+    r = BL[(BL.dataset == ds) & (BL.model == "S2_sphere_linear_drift_series")].iloc[0]
+    m(f"dTcsStwo{word(ds)}", r.centre_excess - r.surface_excess, "{:.1f}")
+    m(f"dTcsFix{word(ds)}", r.centre_excess * (1 - r.surface_over_centre_unregulated), "{:.1f}")
+
+# literature: Stabentheiner, Kovac & Schmaranzer 2007, Ethology 113:995-1006, Table 3 (A. mellifera carnica):
+# mean thorax temperature of bees clinging to the attacked insect (core) and of the inspecting bees around them, clusters 2-4
+CORE_OUTER = [(44.2, 39.5), (42.1, 38.9), (43.2, 39.8)]
+m("coreOuterMin", min(c - o for c, o in CORE_OUTER), "{:.1f}")
+m("coreOuterMax", max(c - o for c, o in CORE_OUTER), "{:.1f}")
+
+# --- regulation schemes compared (scripts/25_regulation_schemes.py)
+RS = pd.read_csv(RES / "regulation_schemes.csv")
+STAG = {"local": "Local", "central": "Central", "twozone": "Twozone", "core": "Core"}
+for _, r in RS.iterrows():
+    s = STAG[r.scheme] + word(r.dataset)
+    m(f"rsrmse{s}", r.rmse, "{:.2f}")
+    m(f"rsaic{s}", r.aic, "{:.0f}")
+    m(f"rsdelta{s}", r.delta_K_per_min, "{:.2f}")
+    m(f"rsTref{s}", r.x_Tref0, "{:.1f}")
+    m(f"rsPmax{s}", r.P_onset_max_mW, "{:.0f}")
+    m(f"rsPmean{s}", r.P_plateau_mean_mW, "{:.1f}")
+    m(f"rsPcore{s}", r.P_plateau_core_mW, "{:.1f}")
+    m(f"rsPouter{s}", r.P_plateau_outer_mW, "{:.1f}")
+    m(f"rsdT{s}", r.dT_centre_surface, "{:.1f}")
+    m(f"rsTsurf{s}", r.T_surface_plateau, "{:.1f}")
+    if r.scheme == "twozone":
+        m(f"rsDelta{s}", r.x_Delta, "{:.1f}")
+for ds in ["Hosono2017_2A", "Ono1987"]:
+    q = RS[RS.dataset == ds].set_index("scheme")
+    w = word(ds)
+    m(f"rsrmseMin{w}", q.rmse.min(), "{:.2f}"); m(f"rsrmseMax{w}", q.rmse.max(), "{:.2f}")
+    m(f"rsdeltaMin{w}", q.delta_K_per_min.min(), "{:.2f}"); m(f"rsdeltaMax{w}", q.delta_K_per_min.max(), "{:.2f}")
+    m(f"rsTsurfMin{w}", q.T_surface_plateau.min(), "{:.0f}"); m(f"rsTsurfMax{w}", q.T_surface_plateau.max(), "{:.0f}")
+    m(f"rsdTMin{w}", q.dT_centre_surface.min(), "{:.0f}"); m(f"rsdTMax{w}", q.dT_centre_surface.max(), "{:.0f}")
+    m(f"rsdAICcoreLocal{w}", q.loc["local", "aic"] - q.loc["core", "aic"], "{:.0f}")
+    m(f"rscutCore{w}", q.loc["core", "cut_factor_core"], "{:.0f}")
+m("rsPmaxMin", RS.P_onset_max_mW.min(), "{:.0f}"); m("rsPmaxMax", RS.P_onset_max_mW.max(), "{:.0f}")
+m("rsPmeanMin", RS.P_plateau_mean_mW.min(), "{:.1f}"); m("rsPmeanMax", RS.P_plateau_mean_mW.max(), "{:.1f}")
+m("rsTrefMin", RS.x_Tref0.min(), "{:.0f}"); m("rsTrefMax", RS.x_Tref0.max(), "{:.0f}")
+SEN = pd.read_csv(RES / "regulation_schemes_sensitivity.csv")
+base = RS.set_index(["dataset", "scheme"]).rmse
+m("rssensdRMSE", max(abs(r.rmse - base[(r.dataset, r.scheme)]) for _, r in SEN.iterrows()), "{:.2f}")
+CHK = pd.read_csv(RES / "regulation_schemes_check.csv").iloc[0]
+m("rscheckFV", CHK.max_abs_diff_K, "{:.4f}")
+m("rsfloorEnd", CHK.diff_with_output_floor_at_zero_end_K, "{:.1f}")
+
+# --- model checks that do not assume independent errors (scripts/22_model_checks.py)
+AC = pd.read_csv(RES / "aic_autocorrelation.csv")
+for ds, g in AC.groupby("dataset"):
+    w = word(ds)
+    m(f"rhoBest{w}", g.rho_best.iloc[0], "{:.2f}")
+    m(f"nEff{w}", g.n_eff.iloc[0], "{:.0f}")
+    nd = g[g.model.isin(["M0_fixed_power_kappa_free", "M1_saturated"])]
+    m(f"rhoNoDriftMin{w}", nd.rho1.min(), "{:.2f}")
+    m(f"rhoNoDriftMax{w}", nd.rho1.max(), "{:.2f}")
+m("rhoBestMin", AC.rho_best.min(), "{:.2f}")
+m("rhoBestMax", AC.rho_best.max(), "{:.2f}")
+CMP = pd.read_csv(RES / "aic_comparisons.csv")
+KEY = {"drift": "Drift", "ceiling": "Ceil", "fixed_power": "Fixed", "scheme_core_vs_local": "CoreLocal",
+       "scheme_twozone_vs_local": "TwozoneLocal", "scheme_central_vs_local": "CentralLocal"}
+for _, r in CMP.iterrows():
+    k, w = KEY[r.comparison], word(r.dataset)
+    fmt = "{:.0f}" if k in ("Drift", "Fixed") else "{:.1f}"
+    m(f"dAICeff{k}{w}", abs(r.dAIC_eff) if k == "CentralLocal" else r.dAIC_eff, fmt)
+sch = CMP[CMP.comparison.str.startswith("scheme")]
+m("dAICeffSchemeMax", sch.dAIC_eff.abs().max(), "{:.1f}")
+HO = pd.read_csv(RES / "holdout_prediction.csv")
+m("hoCut", 20, "{:.0f}")
+m("hoCutMin", HO.cut_min.min(), "{:.0f}")
+m("hoCutMax", HO.cut_min.max(), "{:.0f}")
+for ds, g in HO.groupby("dataset"):
+    w = word(ds)
+    g20 = g[g.cut_min == 20]
+    m(f"hoNtest{w}", g20.n_test.iloc[0], "{:.0f}")
+    for _, r in g20.iterrows():
+        mm = MOD[r.model]
+        m(f"hoRmse{mm}{w}", r.rmse_test, "{:.2f}")
+        m(f"hoBias{mm}{w}", r.bias_test, "{:+.1f}")
+    dr = g[g.model.isin(["M2_saturated_drift", "M3_linear_drift_closed_form"])]
+    nd = g[g.model.isin(["M0_fixed_power_kappa_free", "M1_saturated"])]
+    m(f"hoDriftMin{w}", dr.rmse_test.min(), "{:.1f}"); m(f"hoDriftMax{w}", dr.rmse_test.max(), "{:.1f}")
+    m(f"hoNoDriftMin{w}", nd.rmse_test.min(), "{:.1f}"); m(f"hoNoDriftMax{w}", nd.rmse_test.max(), "{:.1f}")
+    m(f"hoBiasDriftMin{w}", dr.bias_test.min(), "{:+.1f}"); m(f"hoBiasDriftMax{w}", dr.bias_test.max(), "{:+.1f}")
+    m(f"hoBiasNoDriftMin{w}", nd.bias_test.min(), "{:+.1f}"); m(f"hoBiasNoDriftMax{w}", nd.bias_test.max(), "{:+.1f}")
+
+# --- two-mode heating rule (paper appendix app:twomode; scripts/26_two_mode.py)
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("two_mode", ROOT / "scripts" / "26_two_mode.py")
+TM = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(TM)
+m("tmNshell", TM.NSHELL, "{:.0f}")
+m("tmDt", TM.DT, "{:.1f}")
+TF = pd.read_csv(RES / "two_mode_fits.csv")
+TH = pd.read_csv(RES / "two_mode_holdout.csv")
+TK = pd.read_csv(RES / "two_mode_kappa_free.csv")
+TI = pd.read_csv(RES / "two_mode_inside.csv")
+TC = pd.read_csv(RES / "two_mode_check.csv")
+BFa = pd.read_csv(RES / "ball_fits.csv")
+m("tmCheckMax", TC["diff"].abs().max(), "{:.3f}")
+m("tmCheckT", TC.series.max(), "{:.0f}")
+gd = []
+for ds in ["Hosono2017_2A", "Ono1987"]:
+    w = word(ds)
+    base = BFa[(BFa.dataset == ds) & (BFa.model == "M1_saturated")].iloc[0]
+    T_inf, kap = base.T_inf, base.kappa
+    Wr = TF[(TF.dataset == ds) & (TF.version == "W")].iloc[0]
+    Lr = TF[(TF.dataset == ds) & (TF.version == "L")].iloc[0]
+    b_mm = Wr.r_front_end_mm                       # ball radius (mm): the well-mixed rows store b here
+    m(f"tmRmseW{w}", Wr.rmse, "{:.2f}")
+    m(f"tmRmseL{w}", Lr.rmse, "{:.2f}")
+    m(f"tmTsW{w}", Wr.x_Ts, "{:.1f}")
+    m(f"tmTsL{w}", Lr.x_Ts, "{:.1f}")
+    m(f"tmGhW{w}", Wr.x_aH, "{:.3f}")
+    m(f"tmGhL{w}", Lr.x_aH, "{:.3f}")
+    m(f"tmGmW{w}", Wr.x_aM, "{:.3f}")
+    m(f"tmGmL{w}", Lr.x_aM if Lr.x_aM >= 1e-3 else "$<0.001$", "{:.3f}")
+    m(f"tmPmaintL{w}", Lr.P_maintain_mW if Lr.P_maintain_mW >= 0.5 else "$<0.5$", "{:.0f}")
+    m(f"tmPhighW{w}", Wr.P_high_mW, "{:.0f}")
+    m(f"tmPhighL{w}", Lr.P_high_mW, "{:.0f}")
+    m(f"tmPmaintW{w}", Wr.P_maintain_mW, "{:.0f}")
+    m(f"tmPholdW{w}", Wr.hold_needed_mW, "{:.0f}")
+    m(f"tmHoldPctW{w}", 100 * Wr.P_maintain_mW / Wr.hold_needed_mW, "{:.0f}")
+    m(f"tmTasymW{w}", T_inf + Wr.x_aM / kap, "{:.1f}")
+    m(f"tmTau{w}", 1 / kap / 60, "{:.0f}")
+    m(f"tmTswW{w}", Wr.t_switch_centre_min - Wr.x_t0 / 60, "{:.1f}")
+    # local version: outer layer that never switches; numerical and planar estimate (interior held at T_s, g_M = 0):
+    # rho c g_H d + h rho c g_H d^2 / (2 k) = h (T_s - T_inf)
+    m(f"tmLayer{w}", b_mm - Lr.r_front_end_mm, "{:.1f}")
+    q = P.rhoc * Lr.x_aH
+    A2, B, Cc = P.h * q / (2 * P.k), q, -P.h * (Lr.x_Ts - T_inf)
+    m(f"tmLayerAn{w}", 1e3 * (-B + np.sqrt(B * B - 4 * A2 * Cc)) / (2 * A2), "{:.1f}")
+    m(f"tmFracHigh{w}", 100 * (1 - Lr.frac_switched_end), "{:.0f}")
+    g = TI[TI.dataset == ds]
+    late = g[g.t_s >= g.t_s.max() - 60]
+    m(f"tmTcEndL{w}", late.T_centre.mean(), "{:.1f}")
+    m(f"tmTsurfEndL{w}", late.T_surface.mean(), "{:.1f}")
+    m(f"tmPendL{w}", late.P_mean_mW.mean(), "{:.0f}")
+    for v in ["W", "L"]:
+        h = TH[(TH.dataset == ds) & (TH.version == v)].iloc[0]
+        m(f"tmHoRmse{v}{w}", h.rmse_test, "{:.2f}")
+        m(f"tmHoBias{v}{w}", h.bias_test, "{:+.1f}")
+    k = TK[TK.dataset == ds].iloc[0]
+    m(f"tmKfRmse{w}", k.rmse, "{:.2f}")
+    m(f"tmKfH{w}", k.h_implied, "{:.1f}")
+    m(f"tmKfTau{w}", k.tau_min, "{:.0f}")
+    m(f"tmGridFourty{w}", Lr.rmse_grid40u, "{:.2f}")
+    m(f"tmGridHundred{w}", Lr.rmse_grid100, "{:.2f}")
+    m(f"tmGridEighthundred{w}", Lr.rmse_grid800, "{:.2f}")
+    gd.append(abs(Lr.rmse_grid800 - Lr.rmse))
+m("tmGridDiffMax", max(gd), "{:.2f}")
+
 # --- digitisation check (automatic vs manual, Hosono 2A)
 rows = []
 for s, f in [("ball", "hosono2017_fig2A_ball_manual.csv"), ("thorax", "hosono2017_fig2A_thorax_manual.csv")]:

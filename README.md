@@ -4,8 +4,8 @@ Code for the heat balance of the defensive honeybee ball ("bee-balling") around 
 model, fitted to digitised field records, showing that the ball is a thermostat with a slowly drifting set point and
 that the dying hornet heats itself.
 
-Accompanies the manuscript *Hornet-killing bee balls are thermostats, not furnaces: a solvable heat-balance model
-fitted to field records* (in preparation).
+Accompanies the manuscript *Are hornet-killing bee balls thermostats? A solvable heat-balance model fitted to
+field records* (in preparation).
 
 ## Contents
 
@@ -29,7 +29,7 @@ Python 3.9 or later.
 
 ```bash
 python -m pip install -r requirements.txt
-make            # same as: make analysis figures numbers  (about 5 minutes; the hornet fits take ~4)
+make            # same as: make analysis figures numbers  (about 10 minutes: the hornet fits and the regulation schemes take ~4-5 each)
 ```
 
 | Script | Does | Output |
@@ -39,6 +39,9 @@ make            # same as: make analysis figures numbers  (about 5 minutes; the 
 | `05_heat_transfer_coefficient.py` | h from Churchill's correlation plus radiation | `results/h_estimate.csv` |
 | `10_verify.py` | series against finite volumes and closed forms; convergence | `results/verification.csv`, `results/series_convergence.csv` |
 | `20_fit_ball.py` | fixed-power and thermostat models fitted to the two ball records | `results/ball_fits.csv` and others |
+| `25_regulation_schemes.py` | four spatial schemes of heat production (local, central, two zones, core) fitted to the centre records (~5 min) | `results/regulation_schemes*.csv` |
+| `22_model_checks.py` | model checks that do not assume independent errors: residual autocorrelation and AIC with an effective number of points; hold-out prediction (fit up to 15, 20 or 25 min, predict the rest) (~2 min) | `results/aic_*.csv`, `holdout_*.csv` |
+| `26_two_mode.py` | alternative heating rule with two modes (high, then maintenance once the local temperature reaches a threshold, no return), well-mixed and local versions, with hold-out test, grid check and a fit with κ free; paper appendix "A two-mode heating rule" (~10 min) | `results/two_mode_*.csv` |
 | `30_fit_hornet.py` | maximum-principle test, hornet fits, joint ball + hornet fit | `results/hornet_*.csv`, `results/joint_*.csv` |
 | `40_thermostat_section.py` | per-bee powers, unregulated counterfactual, literature tests, boundary layer | `results/thermostat_numbers.json` and CSVs |
 | `50_figures.py` | all figures | `figures/*.png` |
