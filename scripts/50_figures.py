@@ -89,9 +89,9 @@ def fig1():
     import json
     num = json.loads((RES / "thermostat_numbers.json").read_text())
     fs = 8
-    fig = plt.figure(figsize=(6.3, 5.9))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1.05], hspace=0.78, wspace=0.30)
-    axs = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])]
+    fig = plt.figure(figsize=(6.3, 7.4))
+    gs = fig.add_gridspec(3, 1, height_ratios=[1.2, 1.2, 0.95], hspace=0.72)
+    axs = [fig.add_subplot(gs[0]), fig.add_subplot(gs[1]), fig.add_subplot(gs[2])]
     sets = [("Hosono2017_2A", data.hosono("A", "ball"), data.hosono("A", "air").T_C.mean(),
              r"$A.\ mellifera$ $\times$ $V.\ simillima$"),
             ("Ono1987", data.ono("ball"), data.ono("air").T_C.mean(), r"$A.\ cerana$ $\times$ $V.\ simillima$")]
@@ -107,7 +107,7 @@ def fig1():
         t0 = fits[(fits.dataset == ds) & (fits.model == "M2_saturated_drift")].x_t0.iloc[0]
         tt = np.linspace(t0, 60 * 14, 200)
         Tu = lumped.fixed_power(tt, t0=t0, a=rec["a_min_K_per_s"], kappa=kap, T_inf=air, T_init=air)
-        for target, inset in ((ax, False), (ax.inset_axes([0.15, 0.06, 0.37, 0.40]), True)):
+        for target, inset in ((ax, False),):
             data_pts(target, fitted, label="record", ms=2.0 if inset else 2.2)
             target.plot(after.t_min, after.T_C, "o", ms=2.0 if inset else 2.2, mfc="none", mec=PALE, mew=0.6,
                         label="record after the fitting window", zorder=2)
@@ -127,9 +127,6 @@ def fig1():
                     target.spines[sp].set_linewidth(0.6)
                 target.set_facecolor("white")
                 target.set_zorder(5)
-        zoom = ax.indicate_inset_zoom(ax.child_axes[0], edgecolor=GREY, alpha=0.8, lw=0.5)
-        for line in getattr(zoom, "connectors", None) or zoom[1]:
-            line.set_visible(False)
         ax.annotate(f"would settle\n{rec['unregulated_excess_lumped_K']:.0f} K above the air", xy=(4.0, 52.0),
                     xytext=(6.5, 52.8), color=TERRA, fontsize=fs, va="top", linespacing=1.05,
                     arrowprops=dict(arrowstyle="-", color=TERRA, lw=0.6))
@@ -143,8 +140,8 @@ def fig1():
         ax.set_title(title, fontsize=fs + 1)
         letter(ax, L)
     h_, l_ = axs[0].get_legend_handles_labels()
-    fig.legend(h_, l_, loc="upper center", bbox_to_anchor=(0.5, 0.515), ncol=3, fontsize=fs, frameon=False,
-               columnspacing=1.2, handlelength=2.2)
+    axs[1].legend(h_, l_, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, fontsize=fs, frameon=False,
+                  columnspacing=1.2, handlelength=2.2)
     ax = axs[2]
     for ds, col, lab in [("Hosono2017_2A", INK, r"$A.\ mellifera$ (Hosono)"), ("Ono1987", AMBER, r"$A.\ cerana$ (Ono)")]:
         r = fits[(fits.dataset == ds) & (fits.model == "M2_saturated_drift")].iloc[0]
@@ -168,7 +165,7 @@ def fig1():
     ax.set_xlabel("time (min)", fontsize=fs + 1)
     ax.set_ylabel("heat production\nper bee (mW)", fontsize=fs + 1)
     ax.legend(loc="center right", fontsize=fs, frameon=False, bbox_to_anchor=(1.0, 0.30))
-    ax.text(-0.085, 1.02, "c", transform=ax.transAxes, fontweight="bold", fontsize=plt.rcParams["font.size"] + 1,
+    ax.text(-0.075, 1.02, "c", transform=ax.transAxes, fontweight="bold", fontsize=plt.rcParams["font.size"] + 1,
             va="bottom", ha="left")
     save(fig, "fig1_ball_thermostat.pdf")
 
