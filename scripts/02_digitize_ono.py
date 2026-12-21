@@ -1,16 +1,3 @@
-"""Automatic digitisation of Ono, Okada & Sasaki (1987) Fig. 2 (dotted curves).
-
-Usage:  python scripts/02_digitize_ono.py path/to/ono1987.pdf
-Needs poppler's `pdfimages`. The publisher's PDF is not distributed here.
-
-Method: page 2 is a 300 dpi 1-bit scan. The plot area (crop x 260-1220, y 2000-2620 px) was
-calibrated from its tick marks (T = 45, 40, 35, 30, 25 degC at rows 84, 187, 290, 392.5, 495;
-t = 0, 15, 30, 45 min at columns 135, 341, 549, 756). Each dot is a connected component of
-14-28 px; components inside the three text labels are removed. Dots are assigned to
-'colony_centre' (34.0-35.3 degC row), 'air' (below 26 degC) and 'ball' (the rest); after
-41.5 min, where ball and air run side by side near 25-26 degC, the upper dot of each
-half-minute column is taken as ball and the lower as air.
-"""
 import sys, subprocess, tempfile
 from pathlib import Path
 import numpy as np

@@ -1,19 +1,3 @@
-"""The hornet: model-free maximum-principle test and lumped fits with and without own heat.
-
-Panels of Hosono et al. 2017 Fig. 2:
-  A  bee ball (natural break-up)        environment = side-of-thorax sensor ('ball')
-  B  bee ball broken by force           environment = same sensor, which stays on the hornet
-  C  hornet alone in a ~45 degC bottle  environment = bottle air (window before the bottle is opened)
-
-Model: dT_V/dt = (T_env(t) - T_V)/tau(t) + s(t), tau = tau1 before break-up, tau2 after.
-Source s(t): none, or a Gaussian burst A exp(-(t - tp)^2 / (2 sig^2)).
-
-Then the joint model for panel A: ball thermostat (M2) -> T_B(t) -> hornet with burst,
-fitted to both sensors at once, with the burst either free or calibrated on panels B and C.
-
-Writes results/hornet_maxprinciple.csv, results/hornet_fits.csv, results/hornet_curves.csv,
-results/joint_fit.csv, results/joint_curves.csv.
-"""
 import sys
 from pathlib import Path
 import numpy as np
@@ -40,8 +24,6 @@ def panel(p):
     env = data.hosono(p, "ball")
     tho = data.hosono(p, "thorax")
     if p == "C":
-        # the hornet enters the bottle at ~1.2 min (the bottle-air trace dips when the bottle is opened);
-        # the bottle is opened again and the hornet tipped out after ~9.4 min
         cut = 9.4 * 60
         env, tho = env[env.t_s <= cut + 30], tho[(tho.t_s <= cut) & (tho.t_s >= 72.0)]
     t_break = {"A": 39.4 * 60, "B": 11.8 * 60, "C": np.inf}[p]
@@ -72,7 +54,6 @@ def simulate(t_eval, env_t, env_T, *, T0, tau1, tau2, t_break, A=0.0, tp=0.0, si
 
 
 def tau_from_early(p, t_max_min):
-    """Passive fit restricted to the early part of a record, before any excess appears."""
     env, tho, _ = panel(p)
     et, eT = env.t_s.values, smooth(env.T_C.values)
     early = tho[tho.t_min <= t_max_min]
@@ -122,7 +103,6 @@ def fit_panel(p, kind, tau_fixed=None):
 
 
 def joint_A(calibrated=None):
-    """Ball thermostat (M2) + hornet with burst, fitted to both sensors of panel A."""
     ball = data.hosono("A", "ball")
     tho = data.hosono("A", "thorax")
     T_inf = data.hosono("A", "air").T_C.mean()
@@ -173,8 +153,6 @@ if __name__ == "__main__":
             r, c = fit_panel(p, kind)
             rows.append(r); curves.append(c)
             print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()}, flush=True)
-    # bottle (C): tau and burst trade off within the short window, so tau is taken from the
-    # first 6.5 min, before the thorax approaches the bottle temperature, and held fixed.
     tauC, tauC_se = tau_from_early("C", 6.5)
     print("tau from early bottle record:", tauC, "+-", tauC_se, flush=True)
     r, c = fit_panel("C", "burst", tau_fixed=tauC)
@@ -184,7 +162,6 @@ if __name__ == "__main__":
     H = pd.DataFrame(rows)
     H.to_csv(OUT / "hornet_fits.csv", index=False)
     pd.concat(curves).to_csv(OUT / "hornet_curves.csv", index=False)
-    # burst calibration from B (free) and C (tau from early record): mean of A and sig
     cal = H[((H.panel == "B") & (H.model == "burst")) | ((H.panel == "C") & (H.model == "burst_tau_from_early"))]
     calibrated = dict(A=float(cal.x_A.mean()), sig=float(cal.x_sig.mean()))
     print("calibration from B, C:", calibrated, flush=True)

@@ -12,6 +12,10 @@ Hosono, Nakamura & Ono (2017) *Entomological Science* 20:163-167, Fig. 2. *Apis 
 Panel C: the hornet enters the bottle at ~1.2 min and the bottle is opened again after ~9.4 min.
 Phase bar of panel A: heating 2.2-6.4 min, heat-retaining 6.4-33.0 min, break-up 33.0-44.4 min.
 
+## digitized/hosono2017_fig2A_ball_redigitized.csv
+The ball series of Hosono Fig. 2A digitised again for the appendix on on-off bees (`scripts/27_on_off_bees.py`).
+Column `source`: 0 point visible in the figure, 1 point overlapped by another curve, 2 interpolated.
+
 ## digitized/ono1987_fig2.csv
 Ono, Okada & Sasaki (1987) *Experientia* 43:1031-1034, Fig. 2. *Apis cerana japonica* x *V. simillima xanthoptera*,
 ball of ~250 workers. Series `ball` (inside the ball), `colony_centre`, `air`.

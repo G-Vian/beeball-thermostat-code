@@ -1,9 +1,3 @@
-"""Small data files for the temperature panel of the graphical abstract (tex/graphical_abstract/ga_*.csv).
-
-ga_ball_data.csv    Hosono et al. 2017 Fig. 2A, ball sensor, first 36 min
-ga_thermostat.csv   saturated thermostat with drifting set point (M2), fitted window only
-ga_furnace.csv      the model-free initial heating rate kept constant (no regulation), up to 64 degC
-"""
 import json
 import pathlib
 import sys
@@ -13,8 +7,8 @@ import pandas as pd
 
 R = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(R / "src"))
-from beeball import lumped  # noqa: E402
-from beeball.params import BallParams  # noqa: E402
+from beeball import lumped
+from beeball.params import BallParams
 
 out = R / "tex" / "graphical_abstract"
 out.mkdir(parents=True, exist_ok=True)

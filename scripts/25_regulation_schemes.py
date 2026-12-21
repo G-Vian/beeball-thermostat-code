@@ -1,21 +1,3 @@
-"""Compare where in the ball the bees produce heat: four regulation schemes fitted to the centre records.
-
-Every record used here comes from one probe at the centre of the ball, so the radial distribution of heat
-production is an assumption of the model. This script fits four schemes of the conducting ball to the
-centre temperature and reports what each implies for the rest of the ball. All schemes have a drifting set
-point theta_ref(t) = Tref0 - Tinf - delta (t - t0)+ and an output between 0 and a ceiling a (K/s):
-
-  local   : every bee is a local thermostat          g/rho c = clip(mu [theta_ref - theta(r)], 0, a)
-  central : every bee follows the centre (uniform)   g/rho c = clip(mu [theta_ref - theta(0)], 0, a)
-  twozone : core bees (r < b/2) as 'local'; outer bees aim Delta lower
-  core    : only core bees (r < b/2) heat, as 'local'; outer bees are passive
-
-Finite volumes (40 shells; checked against the series solution) with the same fitting window as 20_fit_ball.py.
-Sensitivity: a core of 2b/3, and a sensor 5 mm from the centre.
-
-Writes results/regulation_schemes.csv, regulation_schemes_curves.csv, regulation_schemes_profiles.csv,
-regulation_schemes_sensitivity.csv, regulation_schemes_check.csv.
-"""
 import sys, time
 from pathlib import Path
 import numpy as np
@@ -26,12 +8,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from beeball.params import BallParams
 from beeball import data, sphere
-from beeball.fitting import fit_multistart
+from beeball.fitting import fit_multistart, summarise
+from scipy.optimize import least_squares
 
 OUT = ROOT / "results"
 OUT.mkdir(exist_ok=True)
 NSHELL = 40
-T_PLATEAU = 15 * 60.0          # reference time on the plateau, s
+T_PLATEAU = 15 * 60.0
+TOL_POLISH = 1e-9
 
 
 def window(d):
@@ -52,7 +36,6 @@ def datasets():
 
 
 class Ball:
-    """Conducting sphere in finite volumes with a regulated source."""
 
     def __init__(self, P, n=NSHELL):
         b, k, h = P.b, P.k, P.h
@@ -67,7 +50,6 @@ class Ball:
         self.C = P.rhoc * self.V
 
     def source(self, scheme, x, th, theta_ref, rc_frac, floor=0.0):
-        """heating rate g/rho c of each shell, K/s"""
         mu, a = x["mu"], x["a"]
         core = self.rc < rc_frac * self.P.b
         if scheme == "local":
@@ -81,7 +63,7 @@ class Ball:
             return np.where(core, np.clip(mu * (theta_ref - th), floor, a), 0.0)
         raise ValueError(scheme)
 
-    def run(self, scheme, x, t_eval, T_inf, rc_frac=0.5, floor=0.0):
+    def run(self, scheme, x, t_eval, T_inf, rc_frac=0.5, floor=0.0, tol=1e-6):
         t0, Tref0, delta = x["t0"], x["Tref0"], x["delta"]
 
         def rhs(t, th):
@@ -96,7 +78,7 @@ class Ball:
             return q
 
         sol = solve_ivp(rhs, (0.0, float(np.max(t_eval))), np.zeros(self.n), t_eval=t_eval, method="LSODA",
-                        rtol=1e-6, atol=1e-6, max_step=4.0)
+                        rtol=tol, atol=tol, max_step=4.0)
         th = sol.y
         return (9.0 * th[0] - th[1]) / 8.0, th
 
@@ -111,10 +93,19 @@ X0 = {"Hosono2017_2A": dict(t0=73, a=0.19, mu=0.016, Tref0=47, delta=0.003, Delt
       "Ono1987": dict(t0=65, a=0.3, mu=0.008, Tref0=50, delta=0.005, Delta=3.0)}
 
 
-def start(ds, scheme, names):
+def starts(ds, scheme, names):
+    b = X0[ds]
     if scheme == "core":
-        return [X0[ds]["t0"], 1.5, 0.1, X0[ds]["Tref0"], X0[ds]["delta"]]
-    return [X0[ds][k] for k in names]
+        a_values, mu_values = (b["a"], 1.5, 4.0), (b["mu"], 0.1)
+    else:
+        a_values, mu_values = (b["a"], 2 * b["a"]), (b["mu"], 3 * b["mu"])
+    out = []
+    for a in a_values:
+        for mu in mu_values:
+            for t0 in (b["t0"], b["t0"] + 15):
+                x = dict(b, a=a, mu=mu, t0=t0)
+                out.append([x[k] for k in names])
+    return out
 
 
 def fit(ds, D, scheme, rc_frac=0.5, r_sensor=0.0):
@@ -128,12 +119,19 @@ def fit(ds, D, scheme, rc_frac=0.5, r_sensor=0.0):
         c, th = ball.run(scheme, dict(zip(names, xv)), t, D["T_inf"], rc_frac=rc_frac)
         return D["T_inf"] + (c if r_sensor == 0.0 else th[i_s]) - y
 
-    fr = fit_multistart(res, names, lo, hi, x0_list=[start(ds, scheme, names)], n_random=4, seed=5, max_nfev=400)
-    return fr, ball, t_end
+    fr = fit_multistart(res, names, lo, hi, x0_list=starts(ds, scheme, names), n_random=8, seed=5)
+
+    def res_tight(xv):
+        c, th = ball.run(scheme, dict(zip(names, xv)), t, D["T_inf"], rc_frac=rc_frac, tol=TOL_POLISH)
+        return D["T_inf"] + (c if r_sensor == 0.0 else th[i_s]) - y
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    x0 = np.clip(np.array([fr["x"][k] for k in names]), lo + 1e-12 * (hi - lo), hi - 1e-12 * (hi - lo))
+    r = least_squares(res_tight, x0, bounds=(lo, hi), method="trf", x_scale="jac", diff_step=1e-4,
+                      ftol=1e-12, xtol=1e-12, gtol=1e-12, max_nfev=400)
+    return summarise(r, names, lo, hi), ball, t_end
 
 
 def check_against_series():
-    """Finite volumes vs the series of the linear local thermostat (output allowed to be negative)."""
     D = datasets()["Hosono2017_2A"]
     P = D["P"]
     t = np.linspace(0, 1900, 96)
@@ -156,11 +154,11 @@ def main():
             fr, ball, t_end = fit(ds, D, scheme)
             x = fr["x"]
             tg = np.linspace(0, t_end, 400)
-            cen, th = ball.run(scheme, x, tg, T_inf)
+            cen, th = ball.run(scheme, x, tg, T_inf, tol=TOL_POLISH)
             thr = x["Tref0"] - T_inf - x["delta"] * np.clip(tg - x["t0"], 0, None)
             G = np.array([ball.source(scheme, x, th[:, i], thr[i], 0.5) if tt >= x["t0"] else np.zeros(ball.n)
                           for i, tt in enumerate(tg)]).T
-            Pbee = 1e3 * G * P.c_tissue * P.m_bee                      # mW per bee, shell x time
+            Pbee = 1e3 * G * P.c_tissue * P.m_bee
             core = ball.rc < 0.5 * P.b
             ip = int(np.argmin(np.abs(tg - T_PLATEAU)))
             w = lambda mask: (Pbee[mask, ip] * ball.V[mask]).sum() / ball.V[mask].sum()

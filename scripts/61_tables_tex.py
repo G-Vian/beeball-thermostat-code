@@ -1,7 +1,3 @@
-"""Write complete LaTeX tables of every result file into tex/tables/ (used by the base text's appendix).
-
-No dependency beyond pandas: a minimal booktabs formatter.
-"""
 import json
 from pathlib import Path
 import numpy as np
@@ -72,7 +68,6 @@ table(pd.read_csv(RES / "digitisation_check.csv"), "digitisation", "Automatic ve
 num = json.loads((RES / "thermostat_numbers.json").read_text())
 table(pd.DataFrame(num["counterfactual"]), "modelfree", "Model-free heating rates, powers and hold powers.")
 
-# --- formatted tables for the electronic supplementary material (scripts/22_model_checks.py)
 NAMES = {"M0_fixed_power_kappa_free": r"Fixed output, $\kappa$ free", "M1_saturated": "Thermostat, fixed set point",
          "M2_saturated_drift": "Saturated thermostat, drifting set point",
          "M3_linear_drift_closed_form": "Linear thermostat, drifting set point",
@@ -88,7 +83,7 @@ for ds, g in AC.groupby("dataset", sort=False):
 L += [r"\bottomrule", r"\end{tabular}"]
 (OUT / "esm_autocorrelation.tex").write_text("\n".join(L) + "\n")
 CMP = pd.read_csv(RES / "aic_comparisons.csv")
-LAB = {"drift": "Drifting vs fixed set point", "ceiling": "Ceiling vs no ceiling", "fixed_power": "Thermostat vs fixed output",
+LAB = {"drift": "Drifting vs fixed set point", "ceiling": "Ceiling vs no ceiling", "fixed_power": "Drifting thermostat vs fixed output",
        "scheme_core_vs_local": "Core heats vs local thermostat", "scheme_twozone_vs_local": "Two zones vs local thermostat",
        "scheme_central_vs_local": "Centre-following vs local thermostat"}
 L = [r"\begin{tabular}{@{}llrr@{}}\toprule", r"Comparison & Record & $\Delta$AIC ($n$) & $\Delta$AIC ($n_{\text{eff}}$)\\\midrule"]

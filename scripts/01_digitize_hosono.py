@@ -1,21 +1,3 @@
-"""Automatic digitisation of Hosono et al. (2017) Fig. 2 (panels A, B, C).
-
-Usage:  python scripts/01_digitize_hosono.py path/to/hosono2017.pdf
-Needs poppler's `pdfimages` on the PATH. The publisher's PDF is not distributed here.
-
-Method: the figure is embedded as a 570 x 223 px raster on page 3. Axis lines and tick
-marks were located from dark pixels; the calibration used here (pixel -> data) is:
-  panel A: t = 0 at x = 47 px, 45 min at x = 247.5 px;  T = 50 degC at y = 18, 15 degC at y = 187
-  panel B: t = 0 at x = 329,   20 min at x = 412;        T = 50 at y = 22, 15 at y = 188
-  panel C: t = 0 at x = 499,   15 min at x = 566;        T = 50 at y = 23, 15 at y = 187.5
-Curves were separated by colour in HSV space (orange = sensor on the side of the hornet thorax,
-blue = inside the thorax, grey = ambient) and each column reduced to the median row of its pixels.
-The phase bar of panel A (red / yellow / blue) gives this trial's phases.
-
-Check against an independent manual digitisation of panel A (WebPlotDigitizer):
-median |difference| 0.31 degC (ball) and 0.47 degC (thorax); the manual thorax series is shifted
-by +0.30 min relative to the automatic one (after removing the shift the RMS difference is 0.30 degC).
-"""
 import sys, subprocess, tempfile, colorsys
 from pathlib import Path
 import numpy as np
@@ -69,7 +51,7 @@ def main(pdf):
                 continue
             d = extract(mask, p)
             if c == "gray":
-                d = d[(d.T_C > 18) & (d.T_C < 27)]          # drop grey text and arrowheads
+                d = d[(d.T_C > 18) & (d.T_C < 27)]
             for _, r in d.iterrows():
                 rows.append(dict(source=f"Hosono2017_Fig2{k}", condition=CONDITION[k], series=SERIES[c],
                                  t_min=round(r.t_min, 3), T_C=round(r.T_C, 3)))

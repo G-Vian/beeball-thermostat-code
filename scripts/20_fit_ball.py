@@ -1,14 +1,3 @@
-"""Fit heat-production laws of the ball to the ball-temperature records.
-
-Data sets
-  Hosono et al. 2017 Fig. 2A, sensor on the side of the hornet thorax (A. mellifera x V. simillima)
-  Ono et al. 1987 Fig. 2, thermistor inside the ball (A. cerana japonica x V. simillima)
-
-Fitting window: from the start of the record to the first time the ball falls below
-40 degC after its maximum (end of the heat-retaining phase in Hosono's definition).
-
-Writes results/ball_fits.csv, results/ball_fit_curves.csv, results/breakup_fits.csv.
-"""
 import sys, json
 from pathlib import Path
 import numpy as np
@@ -33,10 +22,10 @@ def window(d):
 
 
 def datasets():
-    P_h = BallParams(b=0.03)                       # radius not reported by Hosono; 3 cm baseline
+    P_h = BallParams(b=0.03)
     hA = data.hosono("A", "ball")
     airA = data.hosono("A", "air").T_C.mean()
-    P_o = BallParams(b=(250 / BallParams().n_bees_per_m3 * 3 / (4 * np.pi)) ** (1 / 3))  # ~250 bees (Ono 1987)
+    P_o = BallParams(b=(250 / BallParams().n_bees_per_m3 * 3 / (4 * np.pi)) ** (1 / 3))
     on = data.ono("ball")
     airO = data.ono("air").T_C.mean()
     return {
@@ -65,7 +54,6 @@ def model_curve(name, x, t, T_inf, T_init, P):
 
 
 SPECS = {
-    # name: (param names, lower, upper)
     "M0_fixed_power_kappa_free": (["t0", "a", "kappa"], [0, 1e-3, 1e-5], [600, 1.0, 0.2]),
     "M1_saturated": (["t0", "a", "mu", "Tref0"], [0, 1e-3, 1e-3, 35], [600, 1.0, 0.5, 55]),
     "M2_saturated_drift": (["t0", "a", "mu", "Tref0", "delta"], [0, 1e-3, 1e-3, 35, 0.0], [600, 1.0, 0.5, 55, 0.02]),
@@ -85,9 +73,8 @@ def run():
             def res(xv):
                 x = dict(zip(names, xv))
                 return model_curve(name, x, t, T_inf, T_init, P) - y
-            fr = fit_multistart(res, names, lo, hi, n_random=10 if name.startswith("S2") else 16, seed=3)
+            fr = fit_multistart(res, names, lo, hi, n_random=10 if name.startswith("S2") else 64, seed=3)
             x = fr["x"]
-            # derived quantities
             der = {}
             if "a" in x:
                 der["P_max_mW"] = 1e3 * P.power_per_bee(x["a"])
@@ -96,7 +83,6 @@ def run():
                 der["kappa_over_physical"] = x["kappa"] / P.kappa
             if name != "M0_fixed_power_kappa_free":
                 der["mu_over_kappa"] = x["mu"] / P.kappa
-                # held temperature and hold power at the plateau (no drift): T* = (mu Tref + kappa Tinf)/(mu+kappa)
                 Tstar = (x["mu"] * x["Tref0"] + P.kappa * T_inf) / (x["mu"] + P.kappa)
                 der["T_star"] = Tstar
                 der["P_hold_mW"] = 1e3 * P.power_per_bee(P.kappa * (Tstar - T_inf))
@@ -113,7 +99,6 @@ def run():
     R = pd.DataFrame(rows)
     R.to_csv(OUT / "ball_fits.csv", index=False)
     pd.concat(curves).to_csv(OUT / "ball_fit_curves.csv", index=False)
-    # unregulated counterfactual: keep the initial power of M2 forever, physical kappa
     cf = []
     for ds, D in datasets().items():
         x = best[(ds, "M2_saturated_drift")]
@@ -127,7 +112,6 @@ def run():
 
 
 def breakup():
-    """Exponential cooling after the last maximum following the heat-retaining phase."""
     rows = []
     for panel, series in [("A", "ball"), ("A", "thorax")]:
         d = data.hosono(panel, series)

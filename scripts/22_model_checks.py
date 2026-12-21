@@ -1,21 +1,3 @@
-"""Model checks that do not rely on independent errors.
-
-1. Residual autocorrelation and AIC with an effective number of points.
-   The AIC of scripts/20 assumes independent Gaussian errors. The residuals of a smooth, densely digitised
-   record are autocorrelated, and the number of points depends on how finely the figure was digitised.
-   Here the lag-1 autocorrelation rho of the residuals of each fit is computed, an effective number of
-   independent points is taken from the best-fitting model of each record, n_eff = n (1 - rho) / (1 + rho)
-   (AR(1) approximation), and every AIC is recomputed as n_eff ln(RSS/n) + 2p. The same n_eff is applied to
-   the regulation schemes of scripts/25.
-
-2. Hold-out prediction.
-   Each well-mixed model (M0-M3 of scripts/20) is fitted only to the part of the record before a cut time
-   (15, 20 or 25 min) and then used to predict the rest of the fitting window, which it has not seen.
-   Prediction error (RMSE and mean error) is computed on the held-out points only.
-
-Writes results/aic_autocorrelation.csv, results/aic_comparisons.csv, results/holdout_prediction.csv,
-results/holdout_curves.csv.
-"""
 import sys
 import importlib.util
 from pathlib import Path
@@ -53,7 +35,6 @@ def autocorrelation_and_aic():
             rows.append(dict(dataset=ds, model=f.model, n=len(r), p=int(f.p), rss=float(np.sum(r ** 2)),
                              rmse=float(np.sqrt(np.mean(r ** 2))), aic=float(f.aic), rho1=lag1(r)))
     A = pd.DataFrame(rows)
-    # common effective n per record, from the residuals of its best-fitting model
     out = []
     for ds, g in A.groupby("dataset", sort=False):
         best = g.loc[g.rmse.idxmin()]
@@ -67,7 +48,6 @@ def autocorrelation_and_aic():
     A = pd.concat(out)
     A.to_csv(OUT / "aic_autocorrelation.csv", index=False)
 
-    # comparisons used in the paper
     def pick(ds, m, col):
         return float(A[(A.dataset == ds) & (A.model == m)][col].iloc[0])
     comps = [("drift", "Hosono2017_2A", "M1_saturated", "M2_saturated_drift"),
@@ -78,7 +58,6 @@ def autocorrelation_and_aic():
     C = [dict(comparison=c, dataset=ds, worse=w, better=b,
               dAIC=pick(ds, w, "aic") - pick(ds, b, "aic"),
               dAIC_eff=pick(ds, w, "aic_eff") - pick(ds, b, "aic_eff")) for c, ds, w, b in comps]
-    # regulation schemes (scripts/25): same effective n per record, scaled to the schemes' n
     S = pd.read_csv(OUT / "regulation_schemes.csv")
     for ds in ["Hosono2017_2A", "Ono1987"]:
         g = S[S.dataset == ds].set_index("scheme")
@@ -112,7 +91,7 @@ def holdout():
 
                 def res(xv, t=train.t_s.values, y=train.T_C.values):
                     return fb.model_curve(name, dict(zip(names, xv)), t, T_inf, T_init, P) - y
-                fr = fit_multistart(res, names, lo, hi, n_random=16, seed=3)
+                fr = fit_multistart(res, names, lo, hi, n_random=64, seed=3)
                 x = fr["x"]
                 pred = fb.model_curve(name, x, test.t_s.values, T_inf, T_init, P)
                 e = pred - test.T_C.values

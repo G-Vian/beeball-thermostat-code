@@ -1,14 +1,13 @@
-"""Least-squares helpers: multi-start fitting, information criteria, standard errors."""
+import os
 import numpy as np
 from scipy.optimize import least_squares
 
 
 def fit_multistart(residual_fn, names, lo, hi, x0_list=None, n_random=12, seed=1, **kw):
-    """Minimise sum(residual_fn(x)^2) within bounds from several starts; return a result dict."""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed + int(os.environ.get("BEEBALL_SEED_OFFSET", "0")))
     starts = list(x0_list or [])
-    starts += [lo + rng.random(len(lo)) * (hi - lo) for _ in range(n_random)]
+    starts += [lo + rng.random(len(lo)) * (hi - lo) for _ in range(n_random + int(os.environ.get("BEEBALL_EXTRA_STARTS", "0")))]
     best = None
     opts = dict(method="trf", diff_step=1e-3, x_scale="jac", max_nfev=4000)
     opts.update(kw)

@@ -1,17 +1,9 @@
-"""External heat-transfer coefficient of the ball: natural convection (Churchill 1983) plus
-linearised radiation. Writes results/h_estimate.csv.
-
-Nu = 2 + 0.589 Ra^(1/4) / [1 + (0.469/Pr)^(9/16)]^(4/9),   Ra = g beta dT D^3 / (nu a)
-h_r = 4 eps sigma T_m^3  (T_m = mean of surface and ambient, kelvin)
-Air properties are evaluated at the film temperature by linear interpolation of standard tables
-(1 atm): T [K], k [W/m/K], nu [m^2/s], Pr [-].
-"""
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-AIR = np.array([  # T, k, nu, Pr
+AIR = np.array([
     [300.0, 0.0263, 15.89e-6, 0.707],
     [350.0, 0.0300, 20.92e-6, 0.700],
 ])

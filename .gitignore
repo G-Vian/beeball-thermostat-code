@@ -1,16 +1,12 @@
-# outputs written by the pipeline (make)
 results/
 figures/
 tex/
 
-# Python
 __pycache__/
 *.pyc
 .venv/
 .ipynb_checkpoints/
 
-# publishers' PDFs are never committed
 *.pdf
 
-# system
 .DS_Store

@@ -1,7 +1,3 @@
-"""All figures of the base text and the manuscript (PNG, 400 dpi, widths for a two-column journal).
-
-Reads the CSV files written by scripts 10-40 and writes figures/*.png.
-"""
 import sys
 import glob as _glob
 from pathlib import Path
@@ -17,7 +13,6 @@ sys.path.insert(0, str(ROOT / "src"))
 from beeball.params import BallParams, PHYSIOLOGY
 from beeball import sphere, data, lumped
 
-# ---- figure style: open frame, outward ticks, size ladder 9/8/7 pt, frameless legends, 400 dpi -------------
 plt.rcParams.update({
     "font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9, "legend.fontsize": 8,
     "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.linewidth": 0.6,
@@ -30,14 +25,27 @@ plt.rcParams.update({
 
 
 def panel_letter(ax, s):
-    """Bold panel letter outside the top-left corner of the axes, one point above the base size."""
     ax.text(-0.18, 1.02, s.lower(), transform=ax.transAxes, fontweight="bold",
             fontsize=plt.rcParams["font.size"] + 1, va="bottom", ha="left")
 
 
-for f in [*_glob.glob("/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf"),
-          *_glob.glob("/usr/share/texlive/texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf"),
-          *_glob.glob("/usr/local/texlive/*/texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf")]:
+def _pagella_from_tex():
+    import shutil
+    import subprocess
+    if not shutil.which("kpsewhich"):
+        return []
+    try:
+        hit = subprocess.run(["kpsewhich", "texgyrepagella-regular.otf"], capture_output=True, text=True,
+                             timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return _glob.glob(str(Path(hit).parent / "texgyrepagella-*.otf")) if hit else []
+
+
+for f in dict.fromkeys([*_glob.glob("/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf"),
+                        *_glob.glob("/usr/share/texlive/texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf"),
+                        *_glob.glob("/usr/local/texlive/*/texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-*.otf"),
+                        *_pagella_from_tex()]):
     fm.fontManager.addfont(f)
 plt.rcParams.update({"font.family": "serif", "font.serif": ["TeX Gyre Pagella", "DejaVu Serif"],
                      "mathtext.fontset": "custom", "mathtext.rm": "TeX Gyre Pagella",
@@ -72,57 +80,73 @@ def data_pts(ax, d, color=GREY, label=None, every=1, ms=2.2):
             label=label, zorder=2)
 
 
-# =========================================================================================
-# Methods: fig1_ball_thermostat.png
-# 1. Ball temperatures are the automatic digitisations of Hosono et al. 2017 Fig. 2A (sensor on the
-#    side of the hornet thorax, A. mellifera) and Ono et al. 1987 Fig. 2 (thermistor inside the ball, A. cerana).
-# 2. Lines are least-squares fits of the well-mixed ball, dT/dt = g/(rho c) - kappa (T - T_inf), with kappa fixed
-#    at 3h/(b rho c) (h = 11 W m^-2 K^-1, rho c = 1.20e6 J m^-3 K^-1; b = 3.0 cm for Hosono, 2.55 cm for Ono).
-# 3. Fits use the record up to the first fall below 40 degC after the maximum (vertical tick).
-# 4. 'Fixed power' keeps the model-free lower bound of the initial heating rate for ever (no regulation).
-# 5. Panel c converts the fitted g/(rho c) to power per bee, P = c m g/(rho c), with c = 3340 J kg^-1 K^-1, m = 0.1 g;
-#    horizontal marks are physiological references (Esch 1960; Stabentheiner et al. 2012).
+PALE = "#CFCBC4"
+
+
 def fig1():
     fits = pd.read_csv(RES / "ball_fits.csv")
     curves = pd.read_csv(RES / "ball_fit_curves.csv")
-    cf = pd.read_csv(RES / "unregulated_counterfactual.csv")
     import json
     num = json.loads((RES / "thermostat_numbers.json").read_text())
-    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.45), gridspec_kw=dict(width_ratios=[1.15, 1.15, 1.0], wspace=0.42))
-    sets = [("Hosono2017_2A", data.hosono("A", "ball"), data.hosono("A", "air").T_C.mean(), 0.03,
+    fs = 8
+    fig = plt.figure(figsize=(6.3, 5.9))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1.05], hspace=0.78, wspace=0.30)
+    axs = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])]
+    sets = [("Hosono2017_2A", data.hosono("A", "ball"), data.hosono("A", "air").T_C.mean(),
              r"$A.\ mellifera$ $\times$ $V.\ simillima$"),
-            ("Ono1987", data.ono("ball"), data.ono("air").T_C.mean(), None, r"$A.\ cerana$ $\times$ $V.\ simillima$")]
-    for ax, (ds, d, air, b, title), L in zip(axs[:2], sets, "ab"):
-        data_pts(ax, d, label="data")
+            ("Ono1987", data.ono("ball"), data.ono("air").T_C.mean(), r"$A.\ cerana$ $\times$ $V.\ simillima$")]
+    models = [("M1_saturated", GREY, (0, (1, 1.2)), 1.1, 3, "thermostat, fixed set point"),
+              ("M2_saturated_drift", TEAL, "-", 1.4, 3, "thermostat, drifting set point"),
+              ("M3_linear_drift_closed_form", PLUM, (0, (3, 2)), 0.7, 4, "linear thermostat (closed form)")]
+    for ax, (ds, d, air, title), L in zip(axs[:2], sets, "ab"):
         c = curves[curves.dataset == ds]
         tend = fits[fits.dataset == ds].t_end_min.iloc[0]
-        for m, col, ls, lab in [("M1_saturated", GREY, (0, (1, 1.2)), "thermostat, fixed set point"),
-                                ("M2_saturated_drift", TEAL, "-", "thermostat, drifting set point"),
-                                ("M3_linear_drift_closed_form", PLUM, (0, (4, 2)), "linear thermostat (closed form)")]:
-            cc = c[(c.model == m) & (c.t_s <= tend * 60)]
-            ax.plot(cc.t_s / 60, cc.T_C, color=col, lw=1.1, ls=ls, label=lab, zorder=3)
-        # unregulated counterfactual from the model-free initial rate
+        fitted, after = d[d.t_min <= tend], d[d.t_min > tend]
         rec = [r for r in num["counterfactual"] if r["dataset"] == ds][0]
-        bb = rec["b_m"]
-        kap = BallParams(b=bb).kappa
+        kap = BallParams(b=rec["b_m"]).kappa
         t0 = fits[(fits.dataset == ds) & (fits.model == "M2_saturated_drift")].x_t0.iloc[0]
         tt = np.linspace(t0, 60 * 14, 200)
         Tu = lumped.fixed_power(tt, t0=t0, a=rec["a_min_K_per_s"], kappa=kap, T_inf=air, T_init=air)
-        ax.plot(tt / 60, Tu, color=TERRA, lw=1.1, label="fixed power (no regulation)", zorder=3)
-        ax.annotate(f"steady state +{rec['unregulated_excess_lumped_K']:.0f} K", xy=(4.6, 52.5), xytext=(9.0, 51.0),
-                    color=TERRA, fontsize=7, arrowprops=dict(arrowstyle="-", color=TERRA, lw=0.6))
-        ax.axvline(tend, color=SAND, lw=0.8, zorder=0)
+        for target, inset in ((ax, False), (ax.inset_axes([0.15, 0.06, 0.37, 0.40]), True)):
+            data_pts(target, fitted, label="record", ms=2.0 if inset else 2.2)
+            target.plot(after.t_min, after.T_C, "o", ms=2.0 if inset else 2.2, mfc="none", mec=PALE, mew=0.6,
+                        label="record after the fitting window", zorder=2)
+            for m, col, ls, lw, z, lab in models:
+                cc = c[(c.model == m) & (c.t_s <= tend * 60)]
+                target.plot(cc.t_s / 60, cc.T_C, color=col, lw=lw, ls=ls, label=lab, zorder=z)
+            target.plot(tt / 60, Tu, color=TERRA, lw=1.1, label="initial heating rate kept constant", zorder=3)
+            target.axvline(tend, color=SAND, lw=0.9, zorder=0)
+            if inset:
+                target.set_xlim(3, 34)
+                target.set_ylim(38, 48)
+                target.set_xticks([10, 20, 30])
+                target.set_yticks([40, 44, 48])
+                target.tick_params(labelsize=fs, length=2, pad=1.5)
+                for sp in ("top", "right"):
+                    target.spines[sp].set_visible(True)
+                    target.spines[sp].set_linewidth(0.6)
+                target.set_facecolor("white")
+                target.set_zorder(5)
+        zoom = ax.indicate_inset_zoom(ax.child_axes[0], edgecolor=GREY, alpha=0.8, lw=0.5)
+        for line in getattr(zoom, "connectors", None) or zoom[1]:
+            line.set_visible(False)
+        ax.annotate(f"would settle\n{rec['unregulated_excess_lumped_K']:.0f} K above the air", xy=(4.0, 52.0),
+                    xytext=(6.5, 52.8), color=TERRA, fontsize=fs, va="top", linespacing=1.05,
+                    arrowprops=dict(arrowstyle="-", color=TERRA, lw=0.6))
+        ax.text(tend + 0.8, 19.5, "end of fit", rotation=90, fontsize=fs, color=GREY, va="bottom", ha="left")
         ax.set_ylim(18, 54)
-        ax.set_xlim(-1, d.t_min.max() + 1)
-        ax.set_xlabel("time (min)")
-        ax.set_ylabel(r"ball temperature ($^\circ$C)")
-        ax.set_title(title, fontsize=8)
+        ax.set_xlim(0, 60)
+        ax.set_xticks([0, 15, 30, 45, 60])
+        ax.tick_params(labelsize=fs)
+        ax.set_xlabel("time (min)", fontsize=fs + 1)
+        ax.set_ylabel(r"ball temperature ($^\circ$C)", fontsize=fs + 1)
+        ax.set_title(title, fontsize=fs + 1)
         letter(ax, L)
     h_, l_ = axs[0].get_legend_handles_labels()
-    fig.legend(h_, l_, loc="upper center", bbox_to_anchor=(0.36, -0.02), ncol=3, fontsize=7, frameon=False)
-    # (c) per-bee power
+    fig.legend(h_, l_, loc="upper center", bbox_to_anchor=(0.5, 0.515), ncol=3, fontsize=fs, frameon=False,
+               columnspacing=1.2, handlelength=2.2)
     ax = axs[2]
-    for ds, col, lab in [("Hosono2017_2A", TEAL, r"$A.\ mellifera$ (Hosono)"), ("Ono1987", AMBER, r"$A.\ cerana$ (Ono)")]:
+    for ds, col, lab in [("Hosono2017_2A", INK, r"$A.\ mellifera$ (Hosono)"), ("Ono1987", AMBER, r"$A.\ cerana$ (Ono)")]:
         r = fits[(fits.dataset == ds) & (fits.model == "M2_saturated_drift")].iloc[0]
         cc = curves[(curves.dataset == ds) & (curves.model == "M2_saturated_drift")]
         t = cc.t_s.values
@@ -130,30 +154,25 @@ def fig1():
         g = lumped.heating_rate(T, t, t0=r.x_t0, a=r.x_a, mu=r.x_mu, Tref0=r.x_Tref0, delta=r.x_delta)
         g = np.where(t >= r.x_t0, g, 0.0)
         mask = t <= r.t_end_min * 60
-        ax.plot(t[mask] / 60, 1e3 * P.power_per_bee(g[mask]), color=col, lw=1.1, label=lab)
+        ax.plot(t[mask] / 60, 1e3 * P.power_per_bee(g[mask]), color=col, lw=1.2, label=lab)
     refs = [("Esch 1960, pre-flight warm-up (0.5 cal/min)", "warm-up", 1.2),
             ("Esch 1960, heat in flight (0.69 cal/min)", "flight", -4.6),
             ("Stabentheiner et al. 2012, forager (~150 uL O2/min)", "forager", 1.2)]
     for (k, lab, dy), ls in zip(refs, [(0, (1, 1.5)), (0, (3, 1.5)), (0, (6, 2))]):
         v = 1e3 * PHYSIOLOGY[k]
-        ax.axhline(v, xmin=0.3, color=GREY, lw=0.7, ls=ls)
-        ax.text(31.5, v + dy, lab, fontsize=6.5, color=GREY, ha="right")
+        ax.axhline(v, xmin=0.12, color=GREY, lw=0.7, ls=ls)
+        ax.text(31.7, v + dy, lab, fontsize=fs, color=GREY, ha="right")
     ax.set_xlim(0, 32)
     ax.set_ylim(0, 75)
-    ax.set_xlabel("time (min)")
-    ax.set_ylabel("heat production per bee (mW)")
-    ax.legend(loc="lower right", fontsize=6.5, frameon=False, bbox_to_anchor=(1.0, 0.16))
-    letter(ax, "c")
-    save(fig, "fig1_ball_thermostat.png")
+    ax.tick_params(labelsize=fs)
+    ax.set_xlabel("time (min)", fontsize=fs + 1)
+    ax.set_ylabel("heat production\nper bee (mW)", fontsize=fs + 1)
+    ax.legend(loc="center right", fontsize=fs, frameon=False, bbox_to_anchor=(1.0, 0.30))
+    ax.text(-0.085, 1.02, "c", transform=ax.transAxes, fontweight="bold", fontsize=plt.rcParams["font.size"] + 1,
+            va="bottom", ha="left")
+    save(fig, "fig1_ball_thermostat.pdf")
 
 
-# =========================================================================================
-# Methods: fig2_regulation_tests.png
-# 1. Panel a: maximum ball temperatures reported in five field studies (mean, with s.d. where given), grouped by bee species.
-# 2. Panel b: what a fixed power per bee predicts for two published contrasts. Abrol 2006: s.d. of the ball temperature
-#    across 22 balls of 86-240 bees, if only the number of bees varied (excess temperature 15-20 K, lumped and conducting
-#    sphere); Sugahara et al. 2012: maximum for the 6 cm V. mandarinia ball given 45.9 degC in the 4.5 cm V. simillima
-#    ball (ambient 20-28 degC). Bars span those ranges; points are the observed values.
 def fig2():
     PL = data.plateaus()
     ab = pd.read_csv(RES / "abrol_test.csv")
@@ -182,7 +201,6 @@ def fig2():
     ax.set_ylabel(r"maximum ball temperature ($^\circ$C)")
     ax.set_ylim(41.5, 48.2)
     letter(ax, "a")
-    # (b) Abrol 2006: s.d. of ball temperature across 22 balls of 86-240 bees
     ax = axs[1]
     ax.vlines(1, ab.sd_pred_lumped_K.min(), ab.sd_pred_sphere_K.max(), color=TERRA, lw=6, alpha=0.55)
     ax.plot(0, 0.51, "o", color=INK, ms=4.5)
@@ -191,7 +209,6 @@ def fig2():
     ax.set_ylabel("s.d. across 22 balls (K)")
     ax.set_title("Abrol 2006", fontsize=8)
     letter(ax, "b")
-    # (c) Sugahara 2012: maximum in the 6 cm V. mandarinia ball, given 45.9 degC in the 4.5 cm V. simillima ball
     ax = axs[2]
     ax.vlines(1, su.T_pred_mandarinia_lumped.min(), su.T_pred_mandarinia_sphere.max(), color=TERRA, lw=6, alpha=0.55)
     ax.errorbar(0, 45.9, yerr=0.9, fmt="o", color=INK, ms=4.5, elinewidth=0.9)
@@ -203,13 +220,6 @@ def fig2():
     save(fig, "fig2_regulation_tests.png")
 
 
-# =========================================================================================
-# Methods: fig3_hornet.png
-# 1. Thorax (inside) and side-of-thorax sensor temperatures digitised from Hosono et al. 2017 Fig. 2A-C.
-# 2. Lines: lumped hornet driven by the measured sensor temperature, dT/dt = (T_env - T)/tau + s(t), fitted by least squares,
-#    passive (s = 0) or with a Gaussian burst of own heat s(t). Panel c uses the record before the bottle is opened (9.4 min)
-#    and tau from the first 6.5 min.
-# 3. Shading marks where the thorax exceeds the running maximum of its surroundings, which a passive body cannot do.
 def fig3():
     H = pd.read_csv(RES / "hornet_fits.csv")
     Hc = pd.read_csv(RES / "hornet_curves.csv")
@@ -241,13 +251,6 @@ def fig3():
     save(fig, "fig3_hornet.png")
 
 
-# =========================================================================================
-# Methods: fig4_boundary_layer.png
-# 1. Steady radial profiles of the conducting sphere (k = 0.20 W m^-1 K^-1, h = 11 W m^-2 K^-1, b = 3 cm) from the closed forms:
-#    local linear thermostat with the gain fitted to Hosono 2A (S2 model) and, for comparison, a uniform fixed source scaled to
-#    give the same centre temperature.
-# 2. Panel b: surface-to-centre excess ratio of the thermostat as a function of Theta = mu b^2 / alpha (closed form), with the
-#    values fitted to the two data sets; the dashed level is the unregulated ratio 1/(1 + Bi/2).
 def fig4():
     fits = pd.read_csv(RES / "ball_fits.csv")
     r = fits[(fits.dataset == "Hosono2017_2A") & (fits.model == "S2_sphere_linear_drift_series")].iloc[0]
@@ -296,11 +299,6 @@ def fig4():
     save(fig, "fig4_boundary_layer.png")
 
 
-# =========================================================================================
-# Methods: figS1_series_convergence.png
-# 1. Centre excess temperature at t = 600 s for a uniform source of 1.5e5 W m^-3 (b = 3 cm, k = 0.20, h = 11), truncated
-#    after N modes, in the theta formulation and in the original absolute-temperature (T) formulation.
-# 2. Error is measured against the theta series with N = 4000; the T form is compared after subtracting T_inf = 295 K.
 def figS1():
     C = pd.read_csv(RES / "series_convergence.csv")
     fig, ax = plt.subplots(figsize=(W1, 2.4))
@@ -317,11 +315,6 @@ def figS1():
     save(fig, "figS1_series_convergence.png")
 
 
-# =========================================================================================
-# Methods: figS2_digitisation_check.png
-# 1. Hosono et al. 2017 Fig. 2A digitised twice: automatically (colour segmentation, this work) and by hand (WebPlotDigitizer,
-#    the authors' original data files).
-# 2. Panel b: difference manual minus automatic, interpolated at the manual time points.
 def figS2():
     fig, axs = plt.subplots(1, 2, figsize=(W2 * 0.8, 2.3), gridspec_kw=dict(wspace=0.35))
     man = {"ball": pd.read_csv(ROOT / "data/manual/hosono2017_fig2A_ball_manual.csv"),
@@ -341,10 +334,6 @@ def figS2():
     save(fig, "figS2_digitisation_check.png")
 
 
-# =========================================================================================
-# Methods: figS3_joint_fit.png
-# 1. Hosono et al. 2017 Fig. 2A, both sensors, fitted at once: ball thermostat with drifting set point feeding a lumped hornet
-#    with its own heat burst; burst free or with amplitude and width fixed from panels B and C.
 def figS3():
     J = pd.read_csv(RES / "joint_curves.csv")
     fig, ax = plt.subplots(figsize=(W1 * 1.25, 2.5))
@@ -360,15 +349,8 @@ def figS3():
     save(fig, "figS3_joint_fit.png")
 
 
-# =========================================================================================
-# Methods: figS4_regulation_schemes.png
-# 1. Four regulation schemes of the conducting ball (finite volumes, 40 shells) fitted to the centre temperature of
-#    Hosono et al. 2017 Fig. 2A (scripts/25_regulation_schemes.py): every bee a local thermostat; every bee following the
-#    centre; two zones (outer bees aim lower); only the core (r < b/2) heats.
-# 2. Panel a: record and fitted centre temperature. Panels b, c: temperature and heat per bee against radius, 15 min
-#    after the start of the record. Dotted line in b, c: the edge of the core, b/2.
-SCHEMES = [("local", "every bee a local thermostat", TEAL, "-"), ("central", "every bee follows the centre", AMBER, (0, (4, 2))),
-           ("twozone", "two zones, outer bees aim lower", PLUM, (0, (1, 1.2))), ("core", "only the core heats", TERRA, "-")]
+SCHEMES = [("local", "local", TEAL, "-"), ("central", "follows the centre", AMBER, (0, (4, 2))),
+           ("twozone", "two zones", PLUM, (0, (1, 1.2))), ("core", "core only", TERRA, "-")]
 
 
 def figS4():
@@ -376,7 +358,7 @@ def figS4():
     Pr = pd.read_csv(RES / "regulation_schemes_profiles.csv")
     ds = "Hosono2017_2A"
     fig, axs = plt.subplots(1, 3, figsize=(W2, 2.4), gridspec_kw=dict(wspace=0.42))
-    data_pts(axs[0], data.hosono("A", "ball"), color=GREY, label="record (centre)", every=2)
+    data_pts(axs[0], data.hosono("A", "ball"), color=GREY, label="record", every=2)
     for sc, lab, col, ls in SCHEMES:
         c = Cc[(Cc.dataset == ds) & (Cc.scheme == sc)]
         axs[0].plot(c.t_s / 60, c.T_centre_C, color=col, lw=1, ls=ls, label=lab)
@@ -390,19 +372,13 @@ def figS4():
         ax.set_xlabel("distance from the centre (mm)"); ax.set_xlim(0, 30)
     axs[1].set_ylabel(r"temperature at 15 min ($^\circ$C)")
     axs[2].set_ylabel("heat per bee at 15 min (mW)")
-    axs[0].legend(fontsize=5.8, frameon=False, loc="lower right")
+    axs[0].legend(fontsize=6.5, frameon=False, loc="lower right", markerscale=1.6, handlelength=2.0,
+                  borderaxespad=0.2)
     for ax, l in zip(axs, "abc"):
         letter(ax, l)
     save(fig, "figS4_regulation_schemes.png")
 
 
-# Methods: figS5_holdout_prediction.png
-# 1. Each well-mixed model (scripts/22_model_checks.py) is fitted only to the record before the cut (20 min, grey line)
-#    and then predicts the rest of the fitting window, which it has not seen (shaded).
-# 2. Panels a, b: records (circles) and predictions: fixed output with kappa free, thermostat with a fixed set point,
-#    and the drifting thermostat (saturated for Hosono, linear for Ono; for Ono the two coincide).
-# 3. Panel c: root-mean-square error on the held-out points against the cut time, for the drifting thermostat
-#    (best of saturated and linear) and for the thermostat with a fixed set point.
 def figS5():
     Hc = pd.read_csv(RES / "holdout_curves.csv")
     H = pd.read_csv(RES / "holdout_prediction.csv")
@@ -426,7 +402,9 @@ def figS5():
         ax.set_title(title, fontsize=8)
         ax.text(20.4, 50.5, "predicted", fontsize=6.5, color=INK, va="top")
         ax.text(19.6, 50.5, "fitted", fontsize=6.5, color=INK, va="top", ha="right")
-    axs[0].legend(fontsize=5.8, frameon=False, loc="lower right")
+    h_, l_ = axs[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", bbox_to_anchor=(0.36, -0.02), ncol=4, fontsize=6.5, frameon=False,
+               markerscale=1.5)
     ax = axs[2]
     for ds, mk, lab in [("Hosono2017_2A", "o", "Hosono"), ("Ono1987", "s", "Ono")]:
         g = H[H.dataset == ds]
@@ -442,13 +420,6 @@ def figS5():
     save(fig, "figS5_holdout_prediction.png")
 
 
-# 1. Two-mode heating rule (paper appendix 'A two-mode heating rule'; scripts/26_two_mode.py): every bee heats at a_H
-#    until the temperature where it sits reaches T_th, then switches for good to a_M.
-# 2. Panels a, b: records (circles), drifting thermostat of the main text, and the two versions of the rule
-#    (well mixed: the whole ball switches at once; local: each shell of the conducting sphere switches on its own).
-# 3. Panel c: local version, fraction of the bees (by volume) still in the high mode.
-# 4. Panel d: local version, temperature in the outer 4 mm at the end of each record (30 min), with the shells
-#    still in the high mode drawn thick; dashed lines mark T_s.
 def figS6():
     F = pd.read_csv(RES / "two_mode_fits.csv")
     C = pd.read_csv(RES / "two_mode_curves.csv")
@@ -483,7 +454,7 @@ def figS6():
     ax = axs[1, 1]
     for ds, d, drift, title, mk in recs:
         pr = PR[(PR.dataset == ds) & (PR.t_min == 30)]
-        bmm = F[(F.dataset == ds) & (F.version == "W")].r_front_end_mm.iloc[0]   # = ball radius b in mm (W rows)
+        bmm = F[(F.dataset == ds) & (F.version == "W")].r_front_end_mm.iloc[0]
         depth = bmm - pr.r_mm
         ls = "-" if ds.startswith("Hosono") else (0, (4, 2))
         Ts = F[(F.dataset == ds) & (F.version == "L")].x_Ts.iloc[0]
